@@ -1338,7 +1338,7 @@ var Zor = {
   _renderUserContent(ctx, text) {
     const frag = ctx.doc.createDocumentFragment();
     const source = String(text);
-    const pattern = /(\$\$[^\$]+\$\$|\$[^\$\n]+\$)/g;
+    const pattern = /(\$\$[^\$]+\$\$|\$[^$]{1,300}?\$)/g;
     let last = 0;
     let match;
     while ((match = pattern.exec(source)) !== null) {
@@ -1347,10 +1347,10 @@ var Zor = {
       }
       const token = match[0];
       if (token.length > 4 && token.startsWith("$$") && token.endsWith("$$")) {
-        frag.appendChild(this._mathNode(ctx, { latex: token.slice(2, -2).trim(), display: true }));
+        frag.appendChild(this._mathNode(ctx, { latex: token.slice(2, -2).replace(/\s*\n\s*/g, " ").trim(), display: true }));
       }
       else if (token.length > 2 && token.startsWith("$") && token.endsWith("$")) {
-        frag.appendChild(this._mathNode(ctx, { latex: token.slice(1, -1).trim(), display: false }));
+        frag.appendChild(this._mathNode(ctx, { latex: token.slice(1, -1).replace(/\s*\n\s*/g, " ").trim(), display: false }));
       }
       else {
         frag.appendChild(ctx.doc.createTextNode(token));
@@ -1563,7 +1563,10 @@ var Zor = {
 
   _appendInline(ctx, parent, text) {
     const doc = ctx.doc;
-    const pattern = /(\$\$[^\$]+\$\$|\$[^\$\n]+\$|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|\[[^\]]+\]\([^)\s]+\)|https?:\/\/[^\s<]+)/g;
+    // Inline math may wrap across a line break (the model often hard-wraps
+    // long paragraphs), so allow newlines but cap the body length to avoid
+    // swallowing unrelated text between two stray dollar signs.
+    const pattern = /(\$\$[^\$]+\$\$|\$[^$]{1,300}?\$|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|\[[^\]]+\]\([^)\s]+\)|https?:\/\/[^\s<]+)/g;
     let last = 0;
     let match;
     const pushText = (value) => {
@@ -1587,10 +1590,10 @@ var Zor = {
       const token = match[0];
 
       if (token.length > 4 && token.startsWith("$$") && token.endsWith("$$")) {
-        parent.appendChild(this._mathNode(ctx, { latex: token.slice(2, -2).trim(), display: true }));
+        parent.appendChild(this._mathNode(ctx, { latex: token.slice(2, -2).replace(/\s*\n\s*/g, " ").trim(), display: true }));
       }
       else if (token.length > 2 && token.startsWith("$") && token.endsWith("$")) {
-        parent.appendChild(this._mathNode(ctx, { latex: token.slice(1, -1).trim(), display: false }));
+        parent.appendChild(this._mathNode(ctx, { latex: token.slice(1, -1).replace(/\s*\n\s*/g, " ").trim(), display: false }));
       }
       else if (token.startsWith("**")) {
         const strong = this._el(doc, "strong");
