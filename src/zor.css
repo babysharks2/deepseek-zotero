@@ -216,20 +216,53 @@
   border-bottom: 1px solid var(--material-border, #ddd);
 }
 
-.zor-pin-chip {
+.zor-pin-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 1px;
   border: 1px solid var(--material-border, #ddd);
   background: var(--fill-quinary, rgba(0, 0, 0, 0.04));
   border-radius: 999px;
-  padding: 2px 8px;
-  font-size: 10.5px;
+  padding: 1px 3px 1px 8px;
   max-width: 100%;
+}
+
+.zor-pin-item:hover {
+  border-color: var(--color-accent, #4072e5);
+}
+
+.zor-pin-label {
+  border: 0;
+  background: none;
+  padding: 0;
+  font-size: 10.5px;
+  max-width: 170px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.zor-pin-chip:hover {
-  border-color: var(--color-accent, #4072e5);
+.zor-pin-remove {
+  border: 0;
+  background: none;
+  padding: 0 3px;
+  font-size: 12px;
+  line-height: 1;
+  opacity: 0.5;
+}
+
+.zor-pin-remove:hover {
+  opacity: 1;
+  color: #c0392b;
+}
+
+.zor-pin-input {
+  border: 1px solid var(--color-accent, #4072e5);
+  border-radius: 999px;
+  padding: 1px 8px;
+  font-size: 10.5px;
+  max-width: 180px;
+  background: var(--material-background, #fff);
 }
 
 .zor-msg-highlight {

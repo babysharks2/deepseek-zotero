@@ -1280,20 +1280,103 @@ var Zor = {
     strip.classList.remove("hidden");
     pinned.forEach(({ message, index }) => {
       const label = this._pinLabel(message, index);
-      const chip = this._el(ctx.doc, "button", {
-        class: "zor-pin-chip",
-        title: "跳转到这条消息",
-        text: label
-      });
-      chip.addEventListener("click", (event) => {
+      const item = this._el(ctx.doc, "div", { class: "zor-pin-item" });
+      item.setAttribute("data-pin-index", String(index));
+      item.title = "点击跳转；右键重命名";
+
+      const jump = this._el(ctx.doc, "button", { class: "zor-pin-label", text: label });
+      jump.addEventListener("click", (event) => {
         event.preventDefault();
         this.scrollToMessage(ctx, index);
       });
-      strip.appendChild(chip);
+
+      const remove = this._el(ctx.doc, "button", { class: "zor-pin-remove", title: "取消标记", text: "×" });
+      remove.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        this._unpin(ctx, message, index);
+      });
+
+      item.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        this._renamePin(ctx, message, index, item);
+      });
+
+      item.appendChild(jump);
+      item.appendChild(remove);
+      strip.appendChild(item);
     });
   },
 
+  _unpin(ctx, message, index) {
+    message.pinned = false;
+    try {
+      ZorStore.scheduleSave();
+    }
+    catch (e) {
+      Zotero.logError(e);
+    }
+    const node = ctx.els.messages.querySelector(`[data-msg-index="${index}"]`);
+    const button = node ? node.querySelector(".zor-pin") : null;
+    if (button) {
+      button.textContent = "标记";
+      button.classList.remove("active");
+      button.title = "标记这条消息，之后可从顶部快速跳回";
+    }
+    this.renderPins(ctx);
+  },
+
+  _renamePin(ctx, message, index, item) {
+    const doc = ctx.doc;
+    const input = doc.createElementNS(this.XHTML, "input");
+    input.className = "zor-pin-input";
+    input.value = message.pinLabel || this._pinLabel(message, index);
+    item.replaceWith(input);
+    try {
+      input.focus();
+      input.select();
+    }
+    catch (e) {}
+
+    let finished = false;
+    const finish = (save) => {
+      if (finished) {
+        return;
+      }
+      finished = true;
+      if (save) {
+        const value = input.value.trim();
+        if (value) {
+          message.pinLabel = value;
+          try {
+            ZorStore.scheduleSave();
+          }
+          catch (e) {
+            Zotero.logError(e);
+          }
+        }
+      }
+      this.renderPins(ctx);
+    };
+
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        finish(true);
+      }
+      else if (event.key === "Escape") {
+        event.preventDefault();
+        finish(false);
+      }
+    });
+    input.addEventListener("blur", () => finish(true));
+  },
+
   _pinLabel(message, index) {
+    if (message.pinLabel) {
+      return message.pinLabel;
+    }
     const text = String(message.content || "").replace(/\s+/g, " ").trim();
     const short = text.length > 18 ? text.slice(0, 18) + "…" : text;
     const kind = message.role === "user" ? "问" : "答";
