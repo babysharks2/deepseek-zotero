@@ -1561,8 +1561,33 @@ var Zor = {
       return value.split("|").map(cell => cell.trim());
     };
 
-    const header = parseRow(lines[start]);
-    const separator = parseRow(lines[start + 1]);
+    // Collect raw rows, merging continuation lines that belong to a cell whose
+    // formula wrapped (the model often hard-wraps long cells).
+    const rawRows = [lines[start], lines[start + 1]];
+    let index = start + 2;
+    while (index < lines.length) {
+      const line = lines[index];
+      if (/^\s*\|/.test(line)) {
+        rawRows.push(line);
+        index++;
+        continue;
+      }
+      if (!line.trim()) {
+        break;
+      }
+      const previous = rawRows[rawRows.length - 1];
+      const cells = previous.trim().replace(/^\|/, "").replace(/\|$/, "").split("|");
+      const broken = cells.findIndex(cell => (cell.match(/\$/g) || []).length % 2 === 1);
+      if (broken === -1) {
+        break;
+      }
+      cells[broken] = (cells[broken] + " " + line.trim()).trim();
+      rawRows[rawRows.length - 1] = "| " + cells.map(cell => cell.trim()).join(" | ") + " |";
+      index++;
+    }
+
+    const header = parseRow(rawRows[0]);
+    const separator = parseRow(rawRows[1]);
     const aligns = separator.map((cell) => {
       const left = cell.startsWith(":");
       const right = cell.endsWith(":");
@@ -1572,12 +1597,7 @@ var Zor = {
       return right ? "right" : "left";
     });
 
-    const rows = [];
-    let index = start + 2;
-    while (index < lines.length && /^\s*\|/.test(lines[index])) {
-      rows.push(parseRow(lines[index]));
-      index++;
-    }
+    const rows = rawRows.slice(2).map(parseRow);
 
     const wrap = this._el(doc, "div", { class: "zor-table-wrap" });
     const table = this._el(doc, "table", { class: "zor-table" });
