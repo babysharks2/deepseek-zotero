@@ -343,14 +343,27 @@ var Zor = {
       text: "×"
     });
 
+    const pinsToggle = this._el(doc, "button", {
+      id: "zor-pins-toggle",
+      class: "zor-head-btn",
+      title: "展开书签总览",
+      text: "书签"
+    });
+    pinsToggle.addEventListener("click", () => {
+      ctx.pinsOpen = !ctx.pinsOpen;
+      this.renderPins(ctx);
+    });
+
     head.appendChild(brand);
     head.appendChild(tabs);
+    head.appendChild(pinsToggle);
     head.appendChild(close);
     root.appendChild(head);
 
     ctx.els.head = head;
     ctx.els.brand = brand;
     ctx.els.close = close;
+    ctx.els.pinsToggle = pinsToggle;
     ctx.els.tabs = tabEls;
   },
 
@@ -1261,23 +1274,39 @@ var Zor = {
     if (!strip) {
       return;
     }
-    const session = this._activeSession();
-    strip.textContent = "";
-    if (!session) {
-      strip.classList.add("hidden");
-      return;
+    if (typeof ctx.pinsOpen === "undefined") {
+      ctx.pinsOpen = false;
     }
+    const session = this._activeSession();
     const pinned = [];
-    session.messages.forEach((message, index) => {
-      if (message.pinned) {
-        pinned.push({ message, index });
-      }
-    });
-    if (!pinned.length) {
+    if (session) {
+      session.messages.forEach((message, index) => {
+        if (message.pinned) {
+          pinned.push({ message, index });
+        }
+      });
+    }
+
+    const toggle = ctx.els.pinsToggle;
+    if (toggle) {
+      toggle.textContent = pinned.length ? "书签 " + pinned.length : "书签";
+      toggle.classList.toggle("active", !!ctx.pinsOpen);
+      toggle.title = ctx.pinsOpen ? "收起书签总览" : "展开书签总览";
+    }
+
+    strip.textContent = "";
+    if (!ctx.pinsOpen) {
       strip.classList.add("hidden");
       return;
     }
     strip.classList.remove("hidden");
+    if (!pinned.length) {
+      strip.appendChild(this._el(ctx.doc, "span", {
+        class: "zor-pins-empty",
+        text: "暂无书签：点消息下方的「标记」添加"
+      }));
+      return;
+    }
     pinned.forEach(({ message, index }) => {
       const label = this._pinLabel(message, index);
       const item = this._el(ctx.doc, "div", { class: "zor-pin-item" });
