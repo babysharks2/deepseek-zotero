@@ -1192,10 +1192,7 @@ var Zor = {
   },
 
   _copyText(ctx, text) {
-    try {
-      const helper = Components.classes["@mozilla.org/widget/clipboardhelper;1"]
-        .getService(Components.interfaces.nsIClipboardHelper);
-      helper.copyString(text);
+    const done = () => {
       this._setStatus(ctx, "已复制");
       setTimeout(() => {
         try {
@@ -1203,14 +1200,37 @@ var Zor = {
         }
         catch (e) {}
       }, 1500);
+    };
+
+    // Prefer Zotero's own helper: it is guaranteed to exist in every version
+    // and handles the chrome clipboard correctly.
+    try {
+      if (Zotero.Utilities && Zotero.Utilities.Internal
+        && typeof Zotero.Utilities.Internal.copyTextToClipboard === "function") {
+        Zotero.Utilities.Internal.copyTextToClipboard(text);
+        done();
+        return;
+      }
+    }
+    catch (e) {
+      Zotero.logError(e);
+    }
+
+    try {
+      const helper = Components.classes["@mozilla.org/widget/clipboardhelper;1"]
+        .getService(Components.interfaces.nsIClipboardHelper);
+      helper.copyString(text);
+      done();
       return;
     }
     catch (e) {
       Zotero.logError(e);
     }
+
     try {
-      ctx.win.navigator.clipboard.writeText(text);
-      this._setStatus(ctx, "已复制");
+      ctx.win.navigator.clipboard.writeText(text).then(done, () => {
+        this._setStatus(ctx, "复制失败");
+      });
     }
     catch (e) {
       Zotero.logError(e);
