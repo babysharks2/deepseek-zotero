@@ -1165,7 +1165,9 @@ var Zor = {
 
     const body = this._el(doc, "div", { class: "zor-msg-body" });
     if (isUser) {
-      body.textContent = message.content;
+      // User text stays literal except for math: render $...$ / $$...$$ so
+      // formulas the user pastes are readable too.
+      body.appendChild(this._renderUserContent(ctx, message.content || ""));
     }
     else {
       body.appendChild(this._renderMarkdown(ctx, message.content || ""));
@@ -1277,6 +1279,38 @@ var Zor = {
   },
 
   /* ---------------------------------------------------------------- markdown */
+
+  /**
+   * User messages stay literal (no Markdown), but formulas are rendered so the
+   * LaTeX a user pastes is readable instead of raw dollar signs.
+   */
+  _renderUserContent(ctx, text) {
+    const frag = ctx.doc.createDocumentFragment();
+    const source = String(text);
+    const pattern = /(\$\$[^\$]+\$\$|\$[^\$\n]+\$)/g;
+    let last = 0;
+    let match;
+    while ((match = pattern.exec(source)) !== null) {
+      if (match.index > last) {
+        frag.appendChild(ctx.doc.createTextNode(source.slice(last, match.index)));
+      }
+      const token = match[0];
+      if (token.length > 4 && token.startsWith("$$") && token.endsWith("$$")) {
+        frag.appendChild(this._mathNode(ctx, { latex: token.slice(2, -2).trim(), display: true }));
+      }
+      else if (token.length > 2 && token.startsWith("$") && token.endsWith("$")) {
+        frag.appendChild(this._mathNode(ctx, { latex: token.slice(1, -1).trim(), display: false }));
+      }
+      else {
+        frag.appendChild(ctx.doc.createTextNode(token));
+      }
+      last = match.index + token.length;
+    }
+    if (last < source.length) {
+      frag.appendChild(ctx.doc.createTextNode(source.slice(last)));
+    }
+    return frag;
+  },
 
   _renderMarkdown(ctx, text) {
     const doc = ctx.doc;
