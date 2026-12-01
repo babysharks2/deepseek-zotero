@@ -1493,7 +1493,59 @@ var Zor = {
       frag.appendChild(paragraph);
       flushList();
     }
+    // Safety net: any completed $...$ left in a text node (nested markup,
+    // table cells, edge cases) gets one more chance to render as math.
+    this._fixupMath(ctx, frag);
     return frag;
+  },
+
+  _fixupMath(ctx, root) {
+    const doc = ctx.doc;
+    const walker = doc.createTreeWalker(root, 4, null);
+    const textNodes = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      textNodes.push(node);
+    }
+    for (const textNode of textNodes) {
+      const value = textNode.nodeValue || "";
+      if (value.indexOf("$") === -1) {
+        continue;
+      }
+      const parent = textNode.parentNode;
+      if (!parent) {
+        continue;
+      }
+      try {
+        if (parent.closest && parent.closest("pre, code, .katex, .katex-mathml")) {
+          continue;
+        }
+      }
+      catch (e) {}
+
+      const pattern = /\$[^$]{1,300}?\$/g;
+      let match;
+      let last = 0;
+      let replaced = false;
+      const replacement = doc.createDocumentFragment();
+      while ((match = pattern.exec(textNode.nodeValue)) !== null) {
+        replaced = true;
+        if (match.index > last) {
+          replacement.appendChild(doc.createTextNode(textNode.nodeValue.slice(last, match.index)));
+        }
+        replacement.appendChild(this._mathNode(ctx, {
+          latex: match[0].slice(1, -1).replace(/\s*\n\s*/g, " ").trim(),
+          display: false
+        }));
+        last = match.index + match[0].length;
+      }
+      if (replaced) {
+        if (last < textNode.nodeValue.length) {
+          replacement.appendChild(doc.createTextNode(textNode.nodeValue.slice(last)));
+        }
+        parent.replaceChild(replacement, textNode);
+      }
+    }
   },
 
   _renderTable(ctx, lines, start) {
