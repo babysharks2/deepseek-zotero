@@ -548,6 +548,37 @@ var Zor = {
 
     on(ctx.els.resizer, "mousedown", (event) => this._startResize(ctx, event));
 
+    // In a XUL chrome window the default Ctrl+C command may not reach HTML
+    // content, so copy a sidebar selection ourselves.
+    on(ctx.win, "keydown", (event) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) {
+        return;
+      }
+      if (event.key !== "c" && event.key !== "C") {
+        return;
+      }
+      try {
+        const selection = ctx.win.getSelection();
+        if (!selection || selection.isCollapsed || !selection.rangeCount) {
+          return;
+        }
+        const anchor = selection.anchorNode;
+        if (!anchor || !ctx.sidebar.contains(anchor)) {
+          return;
+        }
+        const text = selection.toString();
+        if (!text.trim()) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        this._copyText(ctx, text);
+      }
+      catch (e) {
+        Zotero.logError(e);
+      }
+    }, true);
+
     on(ctx.els.input, "paste", (event) => this._handlePaste(ctx, event));
     on(ctx.sidebar, "dragover", (event) => {
       event.preventDefault();

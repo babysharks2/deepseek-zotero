@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.7 — 2026-12-01
+
+- 修复侧栏里用鼠标选中一段文字后 Ctrl+C 无效：窗口级拦截，选区在侧栏内时直接写入剪贴板
+- 不影响 Zotero 其它区域的复制
+
 ## 1.4.6 — 2026-12-01
 
 - 复制改用 Zotero 官方剪贴板接口（`Zotero.Utilities.Internal.copyTextToClipboard`），修复部分环境下「复制」按钮无效
