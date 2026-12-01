@@ -185,6 +185,59 @@
   background: var(--fill-quinary, rgba(0, 0, 0, 0.06));
 }
 
+.zor-pin {
+  border: 0;
+  background: none;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-size: 10.5px;
+  opacity: 0.45;
+}
+
+.zor-pin:hover {
+  opacity: 1;
+  background: var(--fill-quinary, rgba(0, 0, 0, 0.06));
+}
+
+.zor-pin.active {
+  opacity: 1;
+  font-weight: 600;
+  color: var(--color-accent, #4072e5);
+}
+
+#zor-pins {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  flex: 0 0 auto;
+  max-height: 86px;
+  overflow-y: auto;
+  padding: 5px 10px;
+  border-bottom: 1px solid var(--material-border, #ddd);
+}
+
+.zor-pin-chip {
+  border: 1px solid var(--material-border, #ddd);
+  background: var(--fill-quinary, rgba(0, 0, 0, 0.04));
+  border-radius: 999px;
+  padding: 2px 8px;
+  font-size: 10.5px;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.zor-pin-chip:hover {
+  border-color: var(--color-accent, #4072e5);
+}
+
+.zor-msg-highlight {
+  outline: 2px solid var(--color-accent, #4072e5);
+  outline-offset: 2px;
+  border-radius: 6px;
+}
+
 .zor-msg {
   display: flex;
   flex-direction: column;

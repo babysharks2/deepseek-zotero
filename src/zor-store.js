@@ -65,6 +65,7 @@ var ZorStore = {
         content: typeof m.content === "string" ? m.content : "",
         reasoning: typeof m.reasoning === "string" ? m.reasoning : "",
         error: typeof m.error === "string" ? m.error : "",
+        pinned: !!m.pinned,
         ts: m.ts || Date.now()
       })) : []
     };

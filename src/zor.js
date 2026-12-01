@@ -370,6 +370,7 @@ var Zor = {
     const view = this._el(doc, "div", { id: "zor-view-chat", class: "zor-view" });
 
     const contextBar = this._el(doc, "div", { id: "zor-context", class: "zor-context hidden" });
+    const pins = this._el(doc, "div", { id: "zor-pins", class: "hidden" });
     const messages = this._el(doc, "div", { id: "zor-messages" });
     const composer = this._el(doc, "div", { id: "zor-composer" });
 
@@ -403,11 +404,12 @@ var Zor = {
     composer.appendChild(toolbar);
 
     view.appendChild(contextBar);
+    view.appendChild(pins);
     view.appendChild(messages);
     view.appendChild(composer);
     body.appendChild(view);
 
-    Object.assign(ctx.els, { viewChat: view, contextBar, messages, input, send, status, imageStrip, fileStrip, composer });
+    Object.assign(ctx.els, { viewChat: view, contextBar, pins, messages, input, send, status, imageStrip, fileStrip, composer });
   },
 
   _buildHistoryView(ctx, body) {
@@ -1135,13 +1137,15 @@ var Zor = {
 
     if (!session || !session.messages.length) {
       container.appendChild(this._emptyState(ctx));
+      this.renderPins(ctx);
       return;
     }
 
-    for (const message of session.messages) {
-      container.appendChild(this._messageNode(ctx, message));
-    }
+    session.messages.forEach((message, index) => {
+      container.appendChild(this._messageNode(ctx, message, index));
+    });
     this.scrollToBottom(ctx);
+    this.renderPins(ctx);
   },
 
   _emptyState(ctx) {
@@ -1179,10 +1183,11 @@ var Zor = {
     return wrap;
   },
 
-  _messageNode(ctx, message) {
+  _messageNode(ctx, message, index) {
     const doc = ctx.doc;
     const isUser = message.role === "user";
     const node = this._el(doc, "div", { class: "zor-msg " + (isUser ? "zor-msg-user" : "zor-msg-assistant") });
+    node.setAttribute("data-msg-index", String(index));
 
     const role = this._el(doc, "div", { class: "zor-msg-role", text: isUser ? "你" : "DeepSeek" });
     node.appendChild(role);
@@ -1216,10 +1221,103 @@ var Zor = {
         event.preventDefault();
         this._copyText(ctx, message.content);
       });
+      const pin = this._el(doc, "button", {
+        class: "zor-pin" + (message.pinned ? " active" : ""),
+        title: message.pinned ? "取消标记" : "标记这条消息，之后可从顶部快速跳回",
+        text: message.pinned ? "已标记" : "标记"
+      });
+      pin.setAttribute("data-pin-index", String(index));
+      pin.addEventListener("click", (event) => {
+        event.preventDefault();
+        this._togglePin(ctx, message, index);
+      });
       actions.appendChild(copy);
+      actions.appendChild(pin);
       node.appendChild(actions);
     }
     return node;
+  },
+
+  _togglePin(ctx, message, index) {
+    message.pinned = !message.pinned;
+    try {
+      ZorStore.scheduleSave();
+    }
+    catch (e) {
+      Zotero.logError(e);
+    }
+    const node = ctx.els.messages.querySelector(`[data-msg-index="${index}"]`);
+    const button = node ? node.querySelector(".zor-pin") : null;
+    if (button) {
+      button.textContent = message.pinned ? "已标记" : "标记";
+      button.classList.toggle("active", !!message.pinned);
+      button.title = message.pinned ? "取消标记" : "标记这条消息，之后可从顶部快速跳回";
+    }
+    this.renderPins(ctx);
+  },
+
+  renderPins(ctx) {
+    const strip = ctx.els.pins;
+    if (!strip) {
+      return;
+    }
+    const session = this._activeSession();
+    strip.textContent = "";
+    if (!session) {
+      strip.classList.add("hidden");
+      return;
+    }
+    const pinned = [];
+    session.messages.forEach((message, index) => {
+      if (message.pinned) {
+        pinned.push({ message, index });
+      }
+    });
+    if (!pinned.length) {
+      strip.classList.add("hidden");
+      return;
+    }
+    strip.classList.remove("hidden");
+    pinned.forEach(({ message, index }) => {
+      const label = this._pinLabel(message, index);
+      const chip = this._el(ctx.doc, "button", {
+        class: "zor-pin-chip",
+        title: "跳转到这条消息",
+        text: label
+      });
+      chip.addEventListener("click", (event) => {
+        event.preventDefault();
+        this.scrollToMessage(ctx, index);
+      });
+      strip.appendChild(chip);
+    });
+  },
+
+  _pinLabel(message, index) {
+    const text = String(message.content || "").replace(/\s+/g, " ").trim();
+    const short = text.length > 18 ? text.slice(0, 18) + "…" : text;
+    const kind = message.role === "user" ? "问" : "答";
+    return kind + (index + 1) + " · " + (short || "空消息");
+  },
+
+  scrollToMessage(ctx, index) {
+    const node = ctx.els.messages.querySelector(`[data-msg-index="${index}"]`);
+    if (!node) {
+      return;
+    }
+    try {
+      node.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+    catch (e) {
+      node.scrollIntoView();
+    }
+    node.classList.add("zor-msg-highlight");
+    setTimeout(() => {
+      try {
+        node.classList.remove("zor-msg-highlight");
+      }
+      catch (e) {}
+    }, 1800);
   },
 
   _copyText(ctx, text) {
