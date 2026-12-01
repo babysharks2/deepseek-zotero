@@ -1281,8 +1281,7 @@ var Zor = {
   _renderMarkdown(ctx, text) {
     const doc = ctx.doc;
     const frag = doc.createDocumentFragment();
-    const math = [];
-    const source = this._extractMath(String(text).replace(/\r\n/g, "\n"), math);
+    const source = String(text).replace(/\r\n/g, "\n");
     const lines = source.split("\n");
     let index = 0;
     let listEl = null;
@@ -1316,10 +1315,41 @@ var Zor = {
         continue;
       }
 
+      // Display math: a line starting with $$, closed by $$ at the end of the
+      // same line or on a later line.
+      if (/^\s*\$\$/.test(line)) {
+        const first = line.trim().slice(2);
+        let latex = "";
+        if (first.endsWith("$$")) {
+          latex = first.slice(0, -2);
+          index++;
+        }
+        else {
+          const buffer = [first];
+          index++;
+          while (index < lines.length) {
+            const current = lines[index];
+            if (current.trim().endsWith("$$")) {
+              buffer.push(current.trim().slice(0, -2));
+              index++;
+              break;
+            }
+            buffer.push(current);
+            index++;
+          }
+          latex = buffer.join("\n");
+        }
+        if (latex.trim()) {
+          frag.appendChild(this._mathNode(ctx, { latex: latex.trim(), display: true }));
+        }
+        flushList();
+        continue;
+      }
+
       // GitHub-style pipe table: current line has pipes and the next line is a
       // separator row like |---|---| or |:--|--:|
       if (/\|/.test(line) && index + 1 < lines.length && /^\s*\|?[\s:|-]+\|[\s:|-]*$/.test(lines[index + 1])) {
-        const table = this._renderTable(ctx, lines, index, math);
+        const table = this._renderTable(ctx, lines, index);
         frag.appendChild(table.node);
         index = table.nextIndex;
         flushList();
@@ -1330,7 +1360,7 @@ var Zor = {
       if (heading) {
         const level = Math.min(heading[1].length + 2, 6);
         const node = this._el(doc, "h" + level);
-        this._appendInline(ctx, node, heading[2], math);
+        this._appendInline(ctx, node, heading[2]);
         frag.appendChild(node);
         flushList();
         index++;
@@ -1346,7 +1376,7 @@ var Zor = {
           frag.appendChild(listEl);
         }
         const item = this._el(doc, "li");
-        this._appendInline(ctx, item, listItem[2], math);
+        this._appendInline(ctx, item, listItem[2]);
         listEl.appendChild(item);
         index++;
         continue;
@@ -1354,7 +1384,7 @@ var Zor = {
 
       if (/^>\s?/.test(line)) {
         const quote = this._el(doc, "blockquote", { class: "zor-quote" });
-        this._appendInline(ctx, quote, line.replace(/^>\s?/, ""), math);
+        this._appendInline(ctx, quote, line.replace(/^>\s?/, ""));
         frag.appendChild(quote);
         flushList();
         index++;
@@ -1374,14 +1404,14 @@ var Zor = {
         index++;
       }
       const paragraph = this._el(doc, "p");
-      this._appendInline(ctx, paragraph, buffer.join("\n"), math);
+      this._appendInline(ctx, paragraph, buffer.join("\n"));
       frag.appendChild(paragraph);
       flushList();
     }
     return frag;
   },
 
-  _renderTable(ctx, lines, start, math) {
+  _renderTable(ctx, lines, start) {
     const doc = ctx.doc;
     const parseRow = (line) => {
       let value = line.trim();
@@ -1422,7 +1452,7 @@ var Zor = {
       if (aligns[col] && aligns[col] !== "left") {
         th.style.textAlign = aligns[col];
       }
-      this._appendInline(ctx, th, text, math);
+      this._appendInline(ctx, th, text);
       headRow.appendChild(th);
     });
     thead.appendChild(headRow);
@@ -1436,7 +1466,7 @@ var Zor = {
         if (aligns[col] && aligns[col] !== "left") {
           td.style.textAlign = aligns[col];
         }
-        this._appendInline(ctx, td, row[col] || "", math);
+        this._appendInline(ctx, td, row[col] || "");
         tr.appendChild(td);
       }
       tbody.appendChild(tr);
@@ -1446,9 +1476,9 @@ var Zor = {
     return { node: wrap, nextIndex: index };
   },
 
-  _appendInline(ctx, parent, text, math) {
+  _appendInline(ctx, parent, text) {
     const doc = ctx.doc;
-    const pattern = /(\uFFF0\d+\uFFF1|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|\[[^\]]+\]\([^)\s]+\)|https?:\/\/[^\s<]+)/g;
+    const pattern = /(\$\$[^\$]+\$\$|\$[^\$\n]+\$|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|\[[^\]]+\]\([^)\s]+\)|https?:\/\/[^\s<]+)/g;
     let last = 0;
     let match;
     const pushText = (value) => {
@@ -1471,8 +1501,11 @@ var Zor = {
       last = match.index + match[0].length;
       const token = match[0];
 
-      if (/^\uFFF0\d+\uFFF1$/.test(token)) {
-        parent.appendChild(this._mathNode(ctx, math[parseInt(token.slice(1, -1), 10)]));
+      if (token.length > 4 && token.startsWith("$$") && token.endsWith("$$")) {
+        parent.appendChild(this._mathNode(ctx, { latex: token.slice(2, -2).trim(), display: true }));
+      }
+      else if (token.length > 2 && token.startsWith("$") && token.endsWith("$")) {
+        parent.appendChild(this._mathNode(ctx, { latex: token.slice(1, -1).trim(), display: false }));
       }
       else if (token.startsWith("**")) {
         const strong = this._el(doc, "strong");
@@ -1503,26 +1536,6 @@ var Zor = {
       }
     }
     pushText(text.slice(last));
-  },
-
-  /**
-   * Replace $$...$$ and $...$ with private-use placeholders and remember the
-   * LaTeX source. The placeholders survive Markdown parsing and are turned into
-   * KaTeX nodes in _appendInline.
-   */
-  _extractMath(text, math) {
-    let out = String(text);
-    out = out.replace(/\$\$([\s\S]+?)\$\$/g, (match, latex) => {
-      const id = "\uFFF0" + math.length + "\uFFF1";
-      math.push({ latex: latex.trim(), display: true });
-      return id;
-    });
-    out = out.replace(/(^|[^\\$])\$([^\$\n]+?)\$/g, (match, prefix, latex) => {
-      const id = "\uFFF0" + math.length + "\uFFF1";
-      math.push({ latex: latex.trim(), display: false });
-      return prefix + id;
-    });
-    return out;
   },
 
   _mathNode(ctx, item) {
