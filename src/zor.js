@@ -1597,7 +1597,8 @@ var Zor = {
       }
       else if (token.startsWith("**")) {
         const strong = this._el(doc, "strong");
-        strong.textContent = token.slice(2, -2);
+        // Recurse so formulas inside **bold** still render.
+        this._appendInline(ctx, strong, token.slice(2, -2));
         parent.appendChild(strong);
       }
       else if (token.startsWith("`")) {
@@ -1619,7 +1620,7 @@ var Zor = {
       }
       else if (token.startsWith("*")) {
         const em = this._el(doc, "em");
-        em.textContent = token.slice(1, -1);
+        this._appendInline(ctx, em, token.slice(1, -1));
         parent.appendChild(em);
       }
     }
