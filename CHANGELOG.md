@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.8 — 2026-12-01
+
+- KaTeX 字体改为 base64 内联，修复从 XPI 加载字体失败（Error Console 的 downloadable font 报错）
+- 公式渲染失败时在 Error Console 记录具体公式与错误
+- `\tfrac` 渲染失败时自动降级为 `\frac`
+
 ## 1.4.7 — 2026-12-01
 
 - 修复侧栏里用鼠标选中一段文字后 Ctrl+C 无效：窗口级拦截，选区在侧栏内时直接写入剪贴板

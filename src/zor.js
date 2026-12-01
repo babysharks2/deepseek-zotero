@@ -197,7 +197,7 @@ var Zor = {
       link.id = "zor-katex-css";
       link.setAttribute("rel", "stylesheet");
       link.setAttribute("type", "text/css");
-      link.setAttribute("href", this.rootURI + "vendor/katex.min.css");
+      link.setAttribute("href", this.rootURI + "vendor/katex-inline.css");
       doc.documentElement.appendChild(link);
     }
   },
@@ -1632,22 +1632,32 @@ var Zor = {
     });
     const katex = ctx.win.katex;
     if (katex && typeof katex.renderToString === "function") {
-      try {
-        // The sidebar lives in a XUL document, where createElement() yields XUL
-        // elements. Render to an HTML string and let the HTML span parse it, so
-        // the generated markup uses the HTML namespace.
-        const html = katex.renderToString(item.latex, {
-          displayMode: !!item.display,
-          throwOnError: false,
-          output: "html",
-          strict: false
-        });
-        span.innerHTML = html;
-        return span;
+      const attempts = [item.latex];
+      if (/\\tfrac/.test(item.latex)) {
+        attempts.push(item.latex.replace(/\\tfrac/g, "\\frac"));
       }
-      catch (e) {
-        Zotero.logError(e);
+      for (const latex of attempts) {
+        try {
+          // The sidebar lives in a XUL document, where createElement() yields
+          // XUL elements. Render to an HTML string and let the HTML span parse
+          // it, so the generated markup uses the HTML namespace.
+          const html = katex.renderToString(latex, {
+            displayMode: !!item.display,
+            throwOnError: false,
+            output: "html",
+            strict: false
+          });
+          span.innerHTML = html;
+          return span;
+        }
+        catch (e) {
+          Zotero.logError(new Error("Zor: KaTeX render failed for [" + latex + "]: " + e.message));
+        }
       }
+    }
+    else if (!ctx.win.__zorKatexWarned) {
+      ctx.win.__zorKatexWarned = true;
+      Zotero.logError(new Error("Zor: KaTeX is not loaded (window.katex missing); formulas fall back to raw text"));
     }
     span.classList.add("zor-math-fallback");
     span.textContent = (item.display ? "$$ " : "$") + item.latex + (item.display ? " $$" : "$");
