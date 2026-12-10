@@ -1548,7 +1548,7 @@ var Zor = {
   _renderUserContent(ctx, text) {
     const frag = ctx.doc.createDocumentFragment();
     const source = String(text);
-    const pattern = /(\$\$[^\$]+\$\$|\$[^$]{1,300}?\$)/g;
+    const pattern = /(\$\$[^\$]+\$\$|\$[^$]{1,300}?\$|\\\[[\s\S]{1,300}?\\\]|\\\([\s\S]{1,300}?\\\))/g;
     let last = 0;
     let match;
     while ((match = pattern.exec(source)) !== null) {
@@ -1561,6 +1561,12 @@ var Zor = {
       }
       else if (token.length > 2 && token.startsWith("$") && token.endsWith("$")) {
         frag.appendChild(this._mathNode(ctx, { latex: token.slice(1, -1).replace(/\s*\n\s*/g, " ").trim(), display: false }));
+      }
+      else if (token.startsWith("\\[") && token.endsWith("\\]")) {
+        frag.appendChild(this._mathNode(ctx, { latex: token.slice(2, -2).replace(/\s*\n\s*/g, " ").trim(), display: true }));
+      }
+      else if (token.startsWith("\\(") && token.endsWith("\\)")) {
+        frag.appendChild(this._mathNode(ctx, { latex: token.slice(2, -2).replace(/\s*\n\s*/g, " ").trim(), display: false }));
       }
       else {
         frag.appendChild(ctx.doc.createTextNode(token));
@@ -1610,13 +1616,15 @@ var Zor = {
         continue;
       }
 
-      // Display math: a line starting with $$, closed by $$ at the end of the
-      // same line or on a later line.
-      if (/^\s*\$\$/.test(line)) {
-        const first = line.trim().slice(2);
+      // Display math: a line starting with $$ or \[, closed by $$ or \] at the
+      // end of the same line or on a later line.
+      if (/^\s*\$\$/.test(line) || /^\s*\\\[/.test(line)) {
+        const startMarker = /^\s*\\\[/.test(line) ? "\\[" : "$$";
+        const endMarker = startMarker === "\\[" ? "\\]" : "$$";
+        const first = line.trim().slice(startMarker.length);
         let latex = "";
-        if (first.endsWith("$$")) {
-          latex = first.slice(0, -2);
+        if (first.endsWith(endMarker)) {
+          latex = first.slice(0, -endMarker.length);
           index++;
         }
         else {
@@ -1624,8 +1632,8 @@ var Zor = {
           index++;
           while (index < lines.length) {
             const current = lines[index];
-            if (current.trim().endsWith("$$")) {
-              buffer.push(current.trim().slice(0, -2));
+            if (current.trim().endsWith(endMarker)) {
+              buffer.push(current.trim().slice(0, -endMarker.length));
               index++;
               break;
             }
@@ -1719,7 +1727,7 @@ var Zor = {
     }
     for (const textNode of textNodes) {
       const value = textNode.nodeValue || "";
-      if (value.indexOf("$") === -1) {
+      if (value.indexOf("$") === -1 && value.indexOf("\\(") === -1 && value.indexOf("\\[") === -1) {
         continue;
       }
       const parent = textNode.parentNode;
@@ -1733,7 +1741,7 @@ var Zor = {
       }
       catch (e) {}
 
-      const pattern = /\$[^$]{1,300}?\$/g;
+      const pattern = /(\$\$[^\$]+\$\$|\$[^$]{1,300}?\$|\\\[[\s\S]{1,300}?\\\]|\\\([\s\S]{1,300}?\\\))/g;
       let match;
       let last = 0;
       let replaced = false;
@@ -1743,11 +1751,30 @@ var Zor = {
         if (match.index > last) {
           replacement.appendChild(doc.createTextNode(textNode.nodeValue.slice(last, match.index)));
         }
+        const token = match[0];
+        let latex;
+        let display;
+        if (token.startsWith("$$") && token.endsWith("$$")) {
+          latex = token.slice(2, -2);
+          display = true;
+        }
+        else if (token.startsWith("\\[") && token.endsWith("\\]")) {
+          latex = token.slice(2, -2);
+          display = true;
+        }
+        else if (token.startsWith("\\(") && token.endsWith("\\)")) {
+          latex = token.slice(2, -2);
+          display = false;
+        }
+        else {
+          latex = token.slice(1, -1);
+          display = false;
+        }
         replacement.appendChild(this._mathNode(ctx, {
-          latex: match[0].slice(1, -1).replace(/\s*\n\s*/g, " ").trim(),
-          display: false
+          latex: latex.replace(/\s*\n\s*/g, " ").trim(),
+          display
         }));
-        last = match.index + match[0].length;
+        last = match.index + token.length;
       }
       if (replaced) {
         if (last < textNode.nodeValue.length) {
@@ -1848,7 +1875,7 @@ var Zor = {
     // Inline math may wrap across a line break (the model often hard-wraps
     // long paragraphs), so allow newlines but cap the body length to avoid
     // swallowing unrelated text between two stray dollar signs.
-    const pattern = /(\$\$[^\$]+\$\$|\$[^$]{1,300}?\$|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|\[[^\]]+\]\([^)\s]+\)|https?:\/\/[^\s<]+)/g;
+    const pattern = /(\$\$[^\$]+\$\$|\$[^$]{1,300}?\$|\\\[[\s\S]{1,300}?\\\]|\\\([\s\S]{1,300}?\\\)|\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`]+`|\[[^\]]+\]\([^)\s]+\)|https?:\/\/[^\s<]+)/g;
     let last = 0;
     let match;
     const pushText = (value) => {
@@ -1876,6 +1903,12 @@ var Zor = {
       }
       else if (token.length > 2 && token.startsWith("$") && token.endsWith("$")) {
         parent.appendChild(this._mathNode(ctx, { latex: token.slice(1, -1).replace(/\s*\n\s*/g, " ").trim(), display: false }));
+      }
+      else if (token.startsWith("\\[") && token.endsWith("\\]")) {
+        parent.appendChild(this._mathNode(ctx, { latex: token.slice(2, -2).replace(/\s*\n\s*/g, " ").trim(), display: true }));
+      }
+      else if (token.startsWith("\\(") && token.endsWith("\\)")) {
+        parent.appendChild(this._mathNode(ctx, { latex: token.slice(2, -2).replace(/\s*\n\s*/g, " ").trim(), display: false }));
       }
       else if (token.startsWith("**")) {
         const strong = this._el(doc, "strong");
