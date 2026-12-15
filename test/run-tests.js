@@ -116,6 +116,21 @@ async function main() {
     assert.deepStrictEqual(JSON.parse(JSON.stringify(message.marks)), [{ start: 2, end: 6, color: "#d93025" }]);
   });
 
+  test("store: underline marks and formula underlines survive reload", async () => {
+    const session = ZorStore.createSession();
+    ZorStore.addMessage(session, {
+      role: "assistant",
+      content: "文字 $x$ 公式",
+      marks: [{ start: 0, end: 2, underline: true }],
+      formulaMarks: [0, 2, 2, -1]
+    });
+    await ZorStore.flush();
+    const data = await ZorStore.init();
+    const message = data.sessions.find(s => s.id === session.id).messages[0];
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(message.marks)), [{ start: 0, end: 2, underline: true }]);
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(message.formulaMarks)), [0, 2]);
+  });
+
   test("store: corrupted file falls back to empty", async () => {
     const file = path.join(dataDir, "zor", "chats.json");
     await fs.promises.writeFile(file, "{not json", "utf8");

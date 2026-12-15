@@ -68,13 +68,20 @@ var ZorStore = {
         pinned: !!m.pinned,
         pinLabel: typeof m.pinLabel === "string" ? m.pinLabel : "",
         marks: Array.isArray(m.marks) ? m.marks.filter(x => x
-          && typeof x.start === "number" && typeof x.end === "number"
-          && x.end > x.start && typeof x.color === "string"
-          && /^#[0-9a-f]{6}$/i.test(x.color)).map(x => ({
-            start: x.start,
-            end: x.end,
-            color: x.color
-          })) : [],
+          && Number.isFinite(x.start) && Number.isFinite(x.end)
+          && x.end > x.start
+          && (x.underline === true
+            || (typeof x.color === "string" && /^#[0-9a-f]{6}$/i.test(x.color)))).map(x => {
+            const mark = { start: Math.max(0, x.start), end: Math.max(0, x.end) };
+            if (x.underline === true) {
+              mark.underline = true;
+            }
+            if (typeof x.color === "string" && /^#[0-9a-f]{6}$/i.test(x.color)) {
+              mark.color = x.color;
+            }
+            return mark;
+          }) : [],
+        formulaMarks: Array.isArray(m.formulaMarks) ? Array.from(new Set(m.formulaMarks.filter(x => Number.isInteger(x) && x >= 0))) : [],
         ts: m.ts || Date.now()
       })) : []
     };

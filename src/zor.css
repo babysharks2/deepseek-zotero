@@ -988,9 +988,9 @@ button.zor-danger {
   background: var(--fill-quinary, rgba(0, 0, 0, 0.08));
 }
 
-/* ---------------------------------------------------------------- color marks */
+/* ---------------------------------------------------------------- underline marks */
 
-#zor-color-menu {
+#zor-mark-menu {
   position: fixed;
   z-index: 2147483647;
   display: flex;
@@ -1007,11 +1007,11 @@ button.zor-danger {
   white-space: nowrap;
 }
 
-#zor-color-menu.hidden {
+#zor-mark-menu.hidden {
   display: none;
 }
 
-#zor-color-menu button {
+#zor-mark-menu button {
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -1024,21 +1024,17 @@ button.zor-danger {
   cursor: pointer;
 }
 
-#zor-color-menu button:hover {
+#zor-mark-menu button:hover {
   background: var(--fill-quinary, rgba(0, 0, 0, 0.06));
 }
 
-.zor-color-dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
+.zor-underline-mark {
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
 }
 
-.zor-color-sep {
-  display: inline-block;
-  width: 1px;
-  height: 16px;
-  background: var(--material-border, #ccc);
-  margin: 0 3px;
+.katex.zor-katex-underline .katex-html {
+  border-bottom: 1px solid currentColor;
+  padding-bottom: 2px;
 }
