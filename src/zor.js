@@ -1860,8 +1860,10 @@ var Zor = {
             span.style.color = color;
           }
           if (underline) {
-            span.style.setProperty("--zor-underline-color", underlineStyle.color);
-            span.style.setProperty("--zor-underline-width", underlineStyle.width + "px");
+            span.style.textDecoration = "underline";
+            span.style.textDecorationColor = underlineStyle.color;
+            span.style.textDecorationThickness = underlineStyle.width + "px";
+            span.style.textUnderlineOffset = "3px";
           }
           parent.insertBefore(span, target);
           span.appendChild(target);
@@ -1874,8 +1876,14 @@ var Zor = {
         const formula = formulas[formulaIndex];
         if (formula) {
           formula.classList.add("zor-katex-underline");
-          formula.style.setProperty("--zor-underline-color", underlineStyle.color);
-          formula.style.setProperty("--zor-underline-width", underlineStyle.width + "px");
+          const html = formula.querySelector ? formula.querySelector(".katex-html") : null;
+          if (html) {
+            html.style.borderBottom = underlineStyle.width + "px solid " + underlineStyle.color;
+            html.style.paddingBottom = "2px";
+          }
+          else {
+            formula.style.borderBottom = underlineStyle.width + "px solid " + underlineStyle.color;
+          }
         }
       }
     }
