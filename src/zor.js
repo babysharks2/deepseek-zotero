@@ -14,6 +14,12 @@ var Zor = {
   XHTML: "http://www.w3.org/1999/xhtml",
   MIN_WIDTH: 280,
   MAX_WIDTH: 720,
+  UNDERLINE_COLORS: [
+    { color: "#d93025", label: "红色" },
+    { color: "#e6b800", label: "黄色" },
+    { color: "#188038", label: "绿色" },
+    { color: "#000000", label: "黑色" }
+  ],
 
   async init({ id, version, rootURI }) {
     if (this.initialized) {
@@ -113,6 +119,19 @@ var Zor = {
     catch (e) {
       return fallback;
     }
+  },
+
+  _underlineStyle() {
+    let color = this._pref("underlineColor", "#d93025");
+    if (!this.UNDERLINE_COLORS.some(option => option.color === color)) {
+      color = "#d93025";
+    }
+    let width = parseInt(this._pref("underlineWidth", 1), 10);
+    if (!Number.isFinite(width)) {
+      width = 1;
+    }
+    width = Math.max(1, Math.min(6, width));
+    return { color, width };
   },
 
   _setPref(name, value) {
@@ -476,6 +495,16 @@ var Zor = {
     const temperatureValue = this._el(doc, "span", { id: "zor-temperature-value", class: "zor-dim" });
     const temperatureRow = this._el(doc, "div", { class: "zor-range-row" }, [temperature, temperatureValue]);
 
+    const underlineColor = this._el(doc, "select", { id: "zor-underline-color" });
+    for (const option of this.UNDERLINE_COLORS) {
+      underlineColor.appendChild(this._el(doc, "option", { value: option.color, text: option.label }));
+    }
+    const underlineWidth = this._el(doc, "input", {
+      type: "range", id: "zor-underline-width", min: "1", max: "6", step: "1"
+    });
+    const underlineWidthValue = this._el(doc, "span", { id: "zor-underline-width-value", class: "zor-dim" });
+    const underlineRow = this._el(doc, "div", { class: "zor-range-row" }, [underlineWidth, underlineWidthValue]);
+
     const systemPrompt = this._el(doc, "textarea", { id: "zor-system-prompt", rows: "4" });
 
     const actions = this._el(doc, "div", { id: "zor-settings-actions" });
@@ -493,6 +522,8 @@ var Zor = {
     form.appendChild(field("模型", model, "识图请用 deepseek-flash；deepseek-v4-pro 适合复杂推理。"));
     form.appendChild(modelList);
     form.appendChild(field("温度", temperatureRow, "0 更严谨，1 更发散。deepseek-reasoner 会忽略该值。"));
+    form.appendChild(field("下划线颜色", underlineColor, "右键「下划线」使用的颜色：红 / 黄 / 绿 / 黑。"));
+    form.appendChild(field("下划线粗细", underlineRow, "1–6 px，对所有下划线生效。"));
     form.appendChild(field("系统提示", systemPrompt));
     form.appendChild(actions);
     form.appendChild(settingsStatus);
@@ -505,6 +536,7 @@ var Zor = {
     Object.assign(ctx.els, {
       viewSettings: view, apiKey, baseURL, model, temperature,
       temperatureValue, systemPrompt, settingsStatus, save, test,
+      underlineColor, underlineWidth, underlineWidthValue,
       dataInfo, clearHistory: clear
     });
 
@@ -592,6 +624,7 @@ var Zor = {
     on(ctx.els.test, "click", () => this._testConnection(ctx));
     on(ctx.els.clearHistory, "click", () => this._clearHistory(ctx));
     on(ctx.els.temperature, "input", () => this._syncTemperatureLabel(ctx));
+    on(ctx.els.underlineWidth, "input", () => this._syncUnderlineWidthLabel(ctx));
 
     on(ctx.els.resizer, "mousedown", (event) => this._startResize(ctx, event));
 
@@ -1775,6 +1808,7 @@ var Zor = {
 
   _applyMarks(ctx, body, marks, formulaMarks) {
     const doc = ctx.doc;
+    const underlineStyle = this._underlineStyle();
     if (Array.isArray(marks)) {
       for (const mark of marks) {
         if (!mark || typeof mark.start !== "number" || typeof mark.end !== "number" || mark.end <= mark.start) {
@@ -1825,6 +1859,10 @@ var Zor = {
           if (color) {
             span.style.color = color;
           }
+          if (underline) {
+            span.style.setProperty("--zor-underline-color", underlineStyle.color);
+            span.style.setProperty("--zor-underline-width", underlineStyle.width + "px");
+          }
           parent.insertBefore(span, target);
           span.appendChild(target);
         }
@@ -1836,6 +1874,8 @@ var Zor = {
         const formula = formulas[formulaIndex];
         if (formula) {
           formula.classList.add("zor-katex-underline");
+          formula.style.setProperty("--zor-underline-color", underlineStyle.color);
+          formula.style.setProperty("--zor-underline-width", underlineStyle.width + "px");
         }
       }
     }
@@ -2601,7 +2641,11 @@ var Zor = {
     ctx.els.model.value = config.model;
     ctx.els.temperature.value = String(Math.round(Math.max(0, Math.min(2, config.temperature)) * 100));
     ctx.els.systemPrompt.value = config.systemPrompt;
+    const underline = this._underlineStyle();
+    ctx.els.underlineColor.value = underline.color;
+    ctx.els.underlineWidth.value = String(underline.width);
     this._syncTemperatureLabel(ctx);
+    this._syncUnderlineWidthLabel(ctx);
     ctx.els.dataInfo.textContent = "对话记录保存在：" + (ZorStore.dir || "(未初始化)");
   },
 
@@ -2610,12 +2654,22 @@ var Zor = {
     ctx.els.temperatureValue.textContent = value.toFixed(2);
   },
 
+  _syncUnderlineWidthLabel(ctx) {
+    const width = Math.max(1, Math.min(6, parseInt(ctx.els.underlineWidth.value, 10) || 1));
+    ctx.els.underlineWidthValue.textContent = width + " px";
+  },
+
   _saveSettings(ctx) {
     this._setPref("apiKey", ctx.els.apiKey.value.trim());
     this._setPref("baseURL", ctx.els.baseURL.value.trim() || ZorAPI.DEFAULT_BASE_URL);
     this._setPref("model", ctx.els.model.value.trim() || ZorAPI.DEFAULT_MODEL);
     this._setPref("temperature", ((parseInt(ctx.els.temperature.value, 10) || 0) / 100).toFixed(2));
     this._setPref("systemPrompt", ctx.els.systemPrompt.value);
+    const color = ctx.els.underlineColor.value;
+    this._setPref("underlineColor", this.UNDERLINE_COLORS.some(option => option.color === color)
+      ? color : this.UNDERLINE_COLORS[0].color);
+    this._setPref("underlineWidth", String(Math.max(1, Math.min(6, parseInt(ctx.els.underlineWidth.value, 10) || 1))));
+    this._syncUnderlineWidthLabel(ctx);
     ctx.els.settingsStatus.textContent = "已保存。";
     ctx.els.settingsStatus.className = "zor-ok";
     this.renderChat(ctx);

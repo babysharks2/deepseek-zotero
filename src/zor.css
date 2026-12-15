@@ -825,6 +825,7 @@
 
 #zor-settings input[type="text"],
 #zor-settings input[type="password"],
+#zor-settings select,
 #zor-settings textarea {
   width: 100%;
   box-sizing: border-box;
@@ -1030,11 +1031,12 @@ button.zor-danger {
 
 .zor-underline-mark {
   text-decoration: underline;
-  text-decoration-thickness: 1px;
+  text-decoration-color: var(--zor-underline-color, currentColor);
+  text-decoration-thickness: var(--zor-underline-width, 1px);
   text-underline-offset: 3px;
 }
 
 .katex.zor-katex-underline .katex-html {
-  border-bottom: 1px solid currentColor;
+  border-bottom: var(--zor-underline-width, 1px) solid var(--zor-underline-color, currentColor);
   padding-bottom: 2px;
 }
