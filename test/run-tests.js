@@ -100,6 +100,22 @@ async function main() {
     assert.strictEqual(data.activeId, data.sessions[0].id);
   });
 
+  test("store: message color marks survive reload", async () => {
+    const session = ZorStore.createSession();
+    ZorStore.addMessage(session, {
+      role: "assistant",
+      content: "这是一段需要标记的文字",
+      marks: [
+        { start: 2, end: 6, color: "#d93025" },
+        { start: 0, end: 1, color: "red" }
+      ]
+    });
+    await ZorStore.flush();
+    const data = await ZorStore.init();
+    const message = data.sessions.find(s => s.id === session.id).messages[0];
+    assert.deepStrictEqual(JSON.parse(JSON.stringify(message.marks)), [{ start: 2, end: 6, color: "#d93025" }]);
+  });
+
   test("store: corrupted file falls back to empty", async () => {
     const file = path.join(dataDir, "zor", "chats.json");
     await fs.promises.writeFile(file, "{not json", "utf8");

@@ -14,6 +14,13 @@ var Zor = {
   XHTML: "http://www.w3.org/1999/xhtml",
   MIN_WIDTH: 280,
   MAX_WIDTH: 720,
+  COLOR_OPTIONS: [
+    { color: "#d93025", label: "红色" },
+    { color: "#e37400", label: "橙色" },
+    { color: "#188038", label: "绿色" },
+    { color: "#1a73e8", label: "蓝色" },
+    { color: "#9334e6", label: "紫色" }
+  ],
 
   async init({ id, version, rootURI }) {
     if (this.initialized) {
@@ -233,6 +240,7 @@ var Zor = {
     this._buildHead(ctx, root);
     this._buildBody(ctx, root);
     this._buildResizer(ctx, sidebar);
+    this._buildColorMenu(ctx);
 
     const launcher = this._el(doc, "button", {
       id: "zor-launcher",
@@ -261,6 +269,9 @@ var Zor = {
 
   _applyClosed(ctx, closed) {
     ctx.closed = !!closed;
+    if (closed) {
+      this._hideColorMenu(ctx);
+    }
     try {
       ctx.sidebar.style.display = closed ? "none" : "";
       if (ctx.els.launcher) {
@@ -513,6 +524,36 @@ var Zor = {
     ctx.els.resizer = resizer;
   },
 
+  _buildColorMenu(ctx) {
+    const menu = this._el(ctx.doc, "div", { id: "zor-color-menu", class: "hidden" });
+    for (const option of this.COLOR_OPTIONS) {
+      const button = this._el(ctx.doc, "button", {
+        class: "zor-color-btn",
+        title: "把选中内容设为" + option.label
+      });
+      const dot = this._el(ctx.doc, "span", { class: "zor-color-dot" });
+      dot.style.background = option.color;
+      button.appendChild(dot);
+      button.appendChild(this._el(ctx.doc, "span", { text: option.label }));
+      button.addEventListener("click", (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        this._applySelectionColor(ctx, option.color);
+      });
+      menu.appendChild(button);
+    }
+    menu.appendChild(this._el(ctx.doc, "span", { class: "zor-color-sep" }));
+    const clear = this._el(ctx.doc, "button", { class: "zor-color-btn", text: "清除颜色" });
+    clear.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      this._applySelectionColor(ctx, "");
+    });
+    menu.appendChild(clear);
+    ctx.doc.documentElement.appendChild(menu);
+    ctx.els.colorMenu = menu;
+  },
+
   /* ---------------------------------------------------------------- events */
 
   _bindEvents(ctx) {
@@ -562,6 +603,41 @@ var Zor = {
     on(ctx.els.temperature, "input", () => this._syncTemperatureLabel(ctx));
 
     on(ctx.els.resizer, "mousedown", (event) => this._startResize(ctx, event));
+
+    on(ctx.els.messages, "contextmenu", (event) => {
+      const target = event.target && event.target.nodeType === 1
+        ? event.target : event.target && event.target.parentElement;
+      if (!target || !target.closest || !target.closest(".zor-msg-body")) {
+        this._hideColorMenu(ctx);
+        return;
+      }
+      const pending = this._pendingColorFromSelection(ctx);
+      if (!pending) {
+        this._hideColorMenu(ctx);
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      if (pending.error) {
+        this._hideColorMenu(ctx);
+        this._setStatus(ctx, pending.error);
+        return;
+      }
+      ctx.pendingColor = pending;
+      this._showColorMenu(ctx, event.clientX, event.clientY);
+    });
+    on(ctx.doc, "mousedown", (event) => {
+      const menu = ctx.els.colorMenu;
+      if (menu && !menu.classList.contains("hidden") && !menu.contains(event.target)) {
+        this._hideColorMenu(ctx);
+      }
+    }, true);
+    on(ctx.doc, "keydown", (event) => {
+      if (event.key === "Escape") {
+        this._hideColorMenu(ctx);
+      }
+    }, true);
+    on(ctx.els.messages, "scroll", () => this._hideColorMenu(ctx));
 
     // In a XUL chrome window the default Ctrl+C command may not reach HTML
     // content, so copy a sidebar selection ourselves.
@@ -660,6 +736,10 @@ var Zor = {
       ctx.els.launcher?.remove();
     }
     catch (e) {}
+    try {
+      ctx.els.colorMenu?.remove();
+    }
+    catch (e) {}
     const link = ctx.doc.getElementById("zor-stylesheet");
     if (link) {
       link.remove();
@@ -732,6 +812,7 @@ var Zor = {
   },
 
   switchView(ctx, view) {
+    this._hideColorMenu(ctx);
     ctx.view = view;
     ctx.els.viewChat.classList.toggle("hidden", view !== "chat");
     ctx.els.viewHistory.classList.toggle("hidden", view !== "history");
@@ -1144,6 +1225,7 @@ var Zor = {
   },
 
   renderChat(ctx) {
+    this._hideColorMenu(ctx);
     const session = this._activeSession();
     const container = ctx.els.messages;
     container.textContent = "";
@@ -1221,6 +1303,7 @@ var Zor = {
     else {
       body.appendChild(this._renderMarkdown(ctx, message.content || ""));
     }
+    this._applyMarks(ctx, body, message.marks || []);
     node.appendChild(body);
 
     if (!isUser && message.error) {
@@ -1479,6 +1562,249 @@ var Zor = {
     }
   },
 
+  _closestBody(node) {
+    let el = node && node.nodeType === 1 ? node : node && node.parentNode;
+    while (el) {
+      if (el.nodeType === 1 && el.classList && el.classList.contains("zor-msg-body")) {
+        return el;
+      }
+      el = el.parentNode;
+    }
+    return null;
+  },
+
+  _collectColorTextNodes(body) {
+    const doc = body.ownerDocument;
+    const walker = doc.createTreeWalker(body, 4, null);
+    const nodes = [];
+    let node;
+    while ((node = walker.nextNode())) {
+      const parent = node.parentNode;
+      if (parent && parent.closest && parent.closest(".katex")) {
+        continue;
+      }
+      nodes.push(node);
+    }
+    return nodes;
+  },
+
+  _rangeIntersectsKatex(body, range) {
+    const formulas = body.querySelectorAll ? body.querySelectorAll(".katex") : [];
+    for (const formula of formulas) {
+      try {
+        if (range.intersectsNode(formula)) {
+          return true;
+        }
+      }
+      catch (e) {}
+    }
+    return false;
+  },
+
+  _boundaryOffset(ctx, items, total, node, offset) {
+    if (!node) {
+      return 0;
+    }
+    for (const item of items) {
+      if (item.node === node) {
+        const length = (item.node.nodeValue || "").length;
+        return item.start + Math.max(0, Math.min(offset, length));
+      }
+    }
+    try {
+      const point = ctx.doc.createRange();
+      point.setStart(node, offset);
+      point.collapse(true);
+      for (const item of items) {
+        const itemRange = ctx.doc.createRange();
+        itemRange.selectNodeContents(item.node);
+        // Range.START_TO_START = 0, Range.END_TO_END = 2
+        const cmpStart = point.compareBoundaryPoints(0, itemRange);
+        const cmpEnd = point.compareBoundaryPoints(2, itemRange);
+        if (cmpStart < 0) {
+          return item.start;
+        }
+        if (cmpEnd >= 0) {
+          continue;
+        }
+        return item.start;
+      }
+    }
+    catch (e) {}
+    return total;
+  },
+
+  _pendingColorFromSelection(ctx) {
+    const selection = ctx.win.getSelection();
+    if (!selection || selection.isCollapsed || !selection.rangeCount) {
+      return null;
+    }
+    const range = selection.getRangeAt(0);
+    const body = this._closestBody(range.commonAncestorContainer);
+    if (!body || !ctx.els.messages.contains(body)) {
+      return null;
+    }
+    if (this._rangeIntersectsKatex(body, range)) {
+      return { error: "选区包含公式，暂不支持更改颜色" };
+    }
+    const msgNode = body.closest ? body.closest(".zor-msg") : null;
+    if (!msgNode || !msgNode.hasAttribute("data-msg-index")) {
+      return null;
+    }
+    const index = parseInt(msgNode.getAttribute("data-msg-index"), 10);
+    const session = this._activeSession();
+    const message = session && session.messages[index];
+    if (!message) {
+      return null;
+    }
+    const items = [];
+    let total = 0;
+    for (const node of this._collectColorTextNodes(body)) {
+      const start = total;
+      total += (node.nodeValue || "").length;
+      items.push({ node, start, end: total });
+    }
+    const start = this._boundaryOffset(ctx, items, total, range.startContainer, range.startOffset);
+    const end = this._boundaryOffset(ctx, items, total, range.endContainer, range.endOffset);
+    if (end <= start) {
+      return null;
+    }
+    return { message, index, start, end };
+  },
+
+  _showColorMenu(ctx, x, y) {
+    const menu = ctx.els.colorMenu;
+    if (!menu) {
+      return;
+    }
+    menu.classList.remove("hidden");
+    menu.style.left = "0px";
+    menu.style.top = "0px";
+    const width = ctx.doc.documentElement.clientWidth || ctx.win.innerWidth || 1200;
+    const height = ctx.doc.documentElement.clientHeight || ctx.win.innerHeight || 800;
+    const rect = menu.getBoundingClientRect();
+    let left = x;
+    let top = y + 4;
+    if (left + rect.width + 4 > width) {
+      left = width - rect.width - 4;
+    }
+    if (top + rect.height + 4 > height) {
+      top = y - rect.height - 4;
+    }
+    menu.style.left = Math.max(4, left) + "px";
+    menu.style.top = Math.max(4, top) + "px";
+  },
+
+  _hideColorMenu(ctx) {
+    if (!ctx) {
+      return;
+    }
+    if (ctx.els && ctx.els.colorMenu) {
+      ctx.els.colorMenu.classList.add("hidden");
+    }
+    ctx.pendingColor = null;
+  },
+
+  _applySelectionColor(ctx, color) {
+    const pending = ctx.pendingColor;
+    ctx.pendingColor = null;
+    this._hideColorMenu(ctx);
+    if (!pending || !pending.message || pending.end <= pending.start) {
+      return;
+    }
+    const message = pending.message;
+    const marks = Array.isArray(message.marks) ? message.marks : (message.marks = []);
+    if (color) {
+      message.marks = marks.filter(mark => !(mark.start === pending.start && mark.end === pending.end));
+      message.marks.push({ start: pending.start, end: pending.end, color });
+    }
+    else {
+      const remaining = [];
+      for (const mark of marks) {
+        if (mark.end <= pending.start || mark.start >= pending.end) {
+          remaining.push(mark);
+          continue;
+        }
+        if (mark.start < pending.start) {
+          remaining.push({ start: mark.start, end: pending.start, color: mark.color });
+        }
+        if (mark.end > pending.end) {
+          remaining.push({ start: pending.end, end: mark.end, color: mark.color });
+        }
+      }
+      message.marks = remaining.filter(mark => mark.end > mark.start);
+    }
+    try {
+      ZorStore.scheduleSave();
+    }
+    catch (e) {
+      Zotero.logError(e);
+    }
+    const old = ctx.els.messages.querySelector(`[data-msg-index="${pending.index}"]`);
+    if (old && old.parentNode) {
+      const scrollTop = ctx.els.messages.scrollTop;
+      const fresh = this._messageNode(ctx, message, pending.index);
+      old.parentNode.replaceChild(fresh, old);
+      ctx.els.messages.scrollTop = scrollTop;
+    }
+  },
+
+  _applyMarks(ctx, body, marks) {
+    if (!marks || !marks.length) {
+      return;
+    }
+    const doc = ctx.doc;
+    for (const mark of marks) {
+      if (!mark || typeof mark.start !== "number" || typeof mark.end !== "number" || mark.end <= mark.start) {
+        continue;
+      }
+      if (typeof mark.color !== "string" || !/^#[0-9a-f]{6}$/i.test(mark.color)) {
+        continue;
+      }
+      const items = [];
+      let total = 0;
+      for (const node of this._collectColorTextNodes(body)) {
+        const start = total;
+        total += (node.nodeValue || "").length;
+        items.push({ node, start, end: total });
+      }
+      if (!total) {
+        continue;
+      }
+      const markStart = Math.max(0, Math.min(total, Math.floor(mark.start)));
+      const markEnd = Math.max(0, Math.min(total, Math.floor(mark.end)));
+      if (markEnd <= markStart) {
+        continue;
+      }
+      for (const item of items) {
+        const overlapStart = Math.max(markStart, item.start);
+        const overlapEnd = Math.min(markEnd, item.end);
+        if (overlapEnd <= overlapStart) {
+          continue;
+        }
+        const localStart = overlapStart - item.start;
+        const localEnd = overlapEnd - item.start;
+        let target = item.node;
+        if (localStart > 0) {
+          target = target.splitText(localStart);
+        }
+        const length = (target.nodeValue || "").length;
+        if (localEnd - localStart < length) {
+          target.splitText(localEnd - localStart);
+        }
+        const parent = target.parentNode;
+        if (!parent) {
+          continue;
+        }
+        const span = doc.createElementNS(this.XHTML, "span");
+        span.className = "zor-color-mark";
+        span.style.color = mark.color;
+        parent.insertBefore(span, target);
+        span.appendChild(target);
+      }
+    }
+  },
+
   renderHistory(ctx) {
     const list = ctx.els.historyList;
     list.textContent = "";
@@ -1514,10 +1840,67 @@ var Zor = {
         this.renderAll(ctx);
       });
 
+      row.addEventListener("contextmenu", (event) => {
+        if (event.target === del || del.contains(event.target)) {
+          return;
+        }
+        event.preventDefault();
+        event.stopPropagation();
+        this._renameSession(ctx, session, main);
+      });
+
       row.appendChild(main);
       row.appendChild(del);
       list.appendChild(row);
     }
+  },
+
+  _renameSession(ctx, session, main) {
+    if (!main || !main.parentNode) {
+      return;
+    }
+    const doc = ctx.doc;
+    const input = this._el(doc, "input", { type: "text", class: "zor-history-input" });
+    input.value = session.title || "";
+    main.parentNode.insertBefore(input, main);
+    main.classList.add("hidden");
+    try {
+      input.focus();
+      input.select();
+    }
+    catch (e) {}
+
+    let finished = false;
+    const finish = (save) => {
+      if (finished) {
+        return;
+      }
+      finished = true;
+      if (save) {
+        const value = input.value.trim();
+        if (value) {
+          session.title = value;
+          try {
+            ZorStore.scheduleSave();
+          }
+          catch (e) {
+            Zotero.logError(e);
+          }
+        }
+      }
+      this.renderHistory(ctx);
+    };
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "Enter") {
+        event.preventDefault();
+        finish(true);
+      }
+      else if (event.key === "Escape") {
+        event.preventDefault();
+        finish(false);
+      }
+    });
+    input.addEventListener("blur", () => finish(true));
   },
 
   _formatTime(timestamp) {

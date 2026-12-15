@@ -67,6 +67,14 @@ var ZorStore = {
         error: typeof m.error === "string" ? m.error : "",
         pinned: !!m.pinned,
         pinLabel: typeof m.pinLabel === "string" ? m.pinLabel : "",
+        marks: Array.isArray(m.marks) ? m.marks.filter(x => x
+          && typeof x.start === "number" && typeof x.end === "number"
+          && x.end > x.start && typeof x.color === "string"
+          && /^#[0-9a-f]{6}$/i.test(x.color)).map(x => ({
+            start: x.start,
+            end: x.end,
+            color: x.color
+          })) : [],
         ts: m.ts || Date.now()
       })) : []
     };

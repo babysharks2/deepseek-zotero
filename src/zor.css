@@ -782,6 +782,17 @@
   color: var(--accent-red, #db2c3a);
 }
 
+.zor-history-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--color-accent, #4072e5);
+  border-radius: 6px;
+  background: var(--material-background, #fff);
+  color: inherit;
+  font: inherit;
+}
+
 /* ---------------------------------------------------------------- settings */
 
 #zor-settings {
@@ -975,4 +986,59 @@ button.zor-danger {
   opacity: 1;
   color: var(--color-accent, #4072e5);
   background: var(--fill-quinary, rgba(0, 0, 0, 0.08));
+}
+
+/* ---------------------------------------------------------------- color marks */
+
+#zor-color-menu {
+  position: fixed;
+  z-index: 2147483647;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 5px;
+  border: 1px solid var(--material-border, #ccc);
+  border-radius: 8px;
+  background: var(--material-sidepane, #fff);
+  color: var(--fill-primary, #1a1a1a);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  font-family: system-ui, -apple-system, "Segoe UI", "Microsoft YaHei", sans-serif;
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+#zor-color-menu.hidden {
+  display: none;
+}
+
+#zor-color-menu button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  background: none;
+  color: inherit;
+  padding: 4px 6px;
+  border-radius: 5px;
+  font: inherit;
+  cursor: pointer;
+}
+
+#zor-color-menu button:hover {
+  background: var(--fill-quinary, rgba(0, 0, 0, 0.06));
+}
+
+.zor-color-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.zor-color-sep {
+  display: inline-block;
+  width: 1px;
+  height: 16px;
+  background: var(--material-border, #ccc);
+  margin: 0 3px;
 }
