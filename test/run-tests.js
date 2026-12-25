@@ -181,6 +181,7 @@ async function main() {
     const messages = ZorAPI.buildMessages(session, "上下文：某文献");
     assert.strictEqual(messages[0].role, "system");
     assert.ok(messages[0].content.includes("上下文：某文献"));
+    assert.ok(messages[0].content.includes("所有数学公式必须使用 LaTeX"));
     assert.strictEqual(messages.length, 4);
     assert.strictEqual(messages[3].content, "第二个问题");
   });

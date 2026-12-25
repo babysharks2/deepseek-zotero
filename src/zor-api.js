@@ -8,6 +8,7 @@ var ZorAPI = {
   DEFAULT_BASE_URL: "https://api.deepseek.com/v1",
   DEFAULT_MODEL: "deepseek-flash",
   DEFAULT_PROMPT: "你是运行在 Zotero 里的文献助手。回答要准确、简洁、有条理。",
+  FORMAT_PROMPT: "输出格式要求：所有数学公式必须使用 LaTeX，并用 $...$（行内）或 $$...$$（独立块）定界；不要输出没有 $ 定界符的伪公式（例如 χ_{k,0}），不要用 Unicode 上下标/组合符号拼公式，也不要把公式放进代码块。",
   TIMEOUT: 180000,
   HISTORY_CHAR_BUDGET: 80000,
 
@@ -56,7 +57,7 @@ var ZorAPI = {
 
   buildMessages(session, contextText, images) {
     const config = this.config();
-    const system = [config.systemPrompt];
+    const system = [config.systemPrompt, this.FORMAT_PROMPT];
     if (contextText) {
       system.push(contextText);
     }
